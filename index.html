@@ -1,0 +1,160 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PPC Dept. — RPM & Feed Calculator (Milling)</title>
+<style>
+  :root{
+    --accent:#0b6efd;
+    --bg:#f7f8fa;
+    --card:#ffffff;
+    --muted:#666;
+    --success:#0b8f3b;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{background:var(--bg);display:flex;align-items:flex-start;justify-content:center;padding:20px;}
+  .container{width:100%;max-width:540px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .logo{width:48px;height:48px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#0056d6);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:18px}
+  h1{margin:0;font-size:18px}
+  p.lead{margin:4px 0 14px;color:var(--muted);font-size:13px}
+  .card{background:var(--card);border-radius:10px;box-shadow:0 6px 18px rgba(20,30,40,0.06);padding:14px;margin-bottom:12px}
+  label{display:block;font-size:13px;color:#222;margin-bottom:6px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  input[type="number"], input[type="text"]{
+    width:100%;padding:10px;border-radius:8px;border:1px solid #e3e7ee;font-size:15px;box-sizing:border-box
+  }
+  .small{font-size:12px;color:var(--muted);margin-top:6px}
+  button.primary{width:100%;background:var(--accent);color:#fff;padding:12px;border-radius:8px;border:0;font-weight:600;font-size:15px;cursor:pointer}
+  .results{display:grid;gap:8px;margin-top:12px}
+  .result-line{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:#f6fbff;border:1px solid #e6f0ff}
+  .formula{font-size:12px;color:var(--muted);margin-top:10px}
+  footer{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+  .hint{font-size:12px;color:#b33;margin-top:8px}
+  @media (max-width:420px){
+    .row{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">PPC</div>
+      <div>
+        <h1>PPC Dept. — RPM & Feed Calculator</h1>
+        <p class="lead">Milling — mobile-friendly quick calculator. Enter values and press Calculate.</p>
+      </div>
+    </header>
+
+    <div class="card" aria-labelledby="inputs">
+      <div id="inputs">
+        <label for="vc">Cutting speed, Vc (m/min)</label>
+        <input id="vc" type="number" step="any" min="0" placeholder="e.g. 180">
+
+        <div class="row" style="margin-top:10px">
+          <div>
+            <label for="d">Cutter diameter, D (mm)</label>
+            <input id="d" type="number" step="any" min="0" placeholder="e.g. 20">
+          </div>
+          <div>
+            <label for="fz">Feed per tooth, fz (mm/tooth) — optional</label>
+            <input id="fz" type="number" step="any" min="0" placeholder="e.g. 0.08">
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:10px">
+          <div>
+            <label for="z">Number of teeth (z) — optional</label>
+            <input id="z" type="number" step="1" min="1" placeholder="e.g. 4">
+          </div>
+          <div>
+            <label for="round">Result precision</label>
+            <input id="round" type="number" step="1" min="0" value="0" placeholder="decimal places">
+          </div>
+        </div>
+
+        <p class="small">Hint: enter Vc and D to get RPM. Enter fz and z to get Feed (mm/min).</p>
+
+        <div style="margin-top:12px">
+          <button class="primary" id="calc">Calculate RPM & Feed</button>
+        </div>
+
+        <div class="results" id="results" style="display:none">
+          <div class="result-line"><div><strong>Spindle speed, N</strong><div class="small">N = (1000 × Vc) / (π × D)</div></div><div id="Nval">— rpm</div></div>
+          <div class="result-line"><div><strong>Table feed, F</strong><div class="small">F = fz × z × N</div></div><div id="Fval">— mm/min</div></div>
+        </div>
+
+        <div id="msgs" style="margin-top:8px"></div>
+
+        <div class="formula">
+          <div><strong>Formulas:</strong></div>
+          <div>N = (1000 × Vc) / (π × D) &nbsp;&nbsp; (Vc in m/min, D in mm, N in rpm)</div>
+          <div>F = fz × z × N &nbsp;&nbsp; (fz in mm/tooth, z = number of teeth, F in mm/min)</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <div>Prepared by PPC Dept. — Use as quick guidance. Verify tool grade & machine limits before production.</div>
+      <div style="margin-top:6px;font-size:11px;color:var(--muted)"><a href="#" id="reset" style="color:var(--accent);text-decoration:none">Reset fields</a></div>
+    </footer>
+  </div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const toNum = v => (v === '' || v === null || v === undefined) ? NaN : Number(v);
+  const pi = Math.PI;
+
+  function roundTo(x, dp){
+    if (!isFinite(x)) return x;
+    dp = Number(dp) || 0;
+    const p = Math.pow(10, dp);
+    return Math.round(x * p) / p;
+  }
+
+  $('calc').addEventListener('click', ()=> {
+    const vc = toNum($('vc').value);
+    const d  = toNum($('d').value);
+    const fz = toNum($('fz').value);
+    const z  = toNum($('z').value);
+    const dp = parseInt($('round').value) || 0;
+
+    $('msgs').textContent = '';
+    $('results').style.display='none';
+    $('Nval').textContent = '— rpm';
+    $('Fval').textContent = '— mm/min';
+
+    if (isNaN(vc) || vc <= 0){ $('msgs').textContent = 'Please enter a valid cutting speed (Vc).'; return; }
+    if (isNaN(d) || d <= 0){ $('msgs').textContent = 'Please enter a valid cutter diameter (D).'; return; }
+
+    const N = (1000 * vc) / (pi * d);
+    const Nrounded = roundTo(N, dp);
+    $('Nval').textContent = Nrounded.toLocaleString() + ' rpm';
+
+    if (!isNaN(fz) && fz > 0 && !isNaN(z) && z > 0){
+      const F = fz * z * N;
+      const Frounded = roundTo(F, dp);
+      $('Fval').textContent = Frounded.toLocaleString() + ' mm/min';
+    } else {
+      $('Fval').textContent = 'Enter fz and z to compute';
+    }
+
+    $('results').style.display='grid';
+    window.scrollTo({top:0,behavior:'smooth'});
+  });
+
+  $('reset').addEventListener('click', (e)=>{
+    e.preventDefault();
+    ['vc','d','fz','z','round'].forEach(id=>$(id).value='');
+    $('results').style.display='none';
+    $('msgs').textContent='';
+    $('Nval').textContent='— rpm';
+    $('Fval').textContent='— mm/min';
+  });
+
+})();
+</script>
+</body>
+</html>
